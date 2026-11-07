@@ -1,5 +1,5 @@
 import { Metadata } from 'next';
-import { notFound } from 'next';
+import { notFound } from 'next/dist/client/components/not-found';
 
 const publicSiteUrl = (process.env.NEXT_PUBLIC_SITE_DOMAIN || 'https://wallog.seitendan.com')
   .replace(/\/+$/, '');
