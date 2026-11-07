@@ -1,7 +1,14 @@
 import { Metadata } from 'next';
 
+const publicSiteUrl = (process.env.NEXT_PUBLIC_SITE_DOMAIN || 'https://wallog.seitendan.com')
+  .replace(/\/+$/, '');
+
 async function getBlogData(blog_id: string) {
-  const response = await fetch(`https://wallog.seitendan.com/api/blog/blog_read/${blog_id}`, {
+  // Server-side requests should stay on the Docker network instead of making a
+  // DNS/TLS round trip through the public site URL.
+  const apiBaseUrl = (process.env.INTERNAL_API_BASE_URL || publicSiteUrl)
+    .replace(/\/+$/, '');
+  const response = await fetch(`${apiBaseUrl}/api/blog/blog_read/${encodeURIComponent(blog_id)}`, {
     cache: 'no-store', // 常に最新のデータを取得
   });
   
@@ -19,7 +26,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   // 非同期に params を解決
   const resolvedParams = await params;
-  const currentUrl = `https://wallog.seitendan.com/blog/${resolvedParams.blog_id}`;
+  const currentUrl = `${publicSiteUrl}/blog/${encodeURIComponent(resolvedParams.blog_id)}`;
   const blog = await getBlogData(resolvedParams.blog_id);
   
   return {

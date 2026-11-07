@@ -1,10 +1,10 @@
 'use client';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import EditorToolbar, { MarkdownSyntax } from './components/EditorToolbar';
 import EditorTextarea from './components/EditorTextarea';
 import BlogSelector from './components/BlogSelector';
 import TagSelector from './components/TagSelector';
-import ImageUploader from './components/ImageUploader';
+import ImageUploader, { ImageUploaderHandle } from './components/ImageUploader';
 import HistoryViewer from './components/HistoryViewer';
 import MarkdownPreview from './components/MarkdownPreview';
 import EditorSettings from './components/EditorSettings';
@@ -20,6 +20,7 @@ import { BlogFormData, BlogScheduleItem } from './types';
  * マークダウン記法をサポートした高機能ブログエディター
  */
 export default function BlogEditorPage() {
+  const imageUploaderRef = useRef<ImageUploaderHandle>(null);
   // エディター設定の取得
   const { settings } = useEditor();
   
@@ -584,6 +585,7 @@ export default function BlogEditorPage() {
               <EditorTextarea
                 content={blogData.blog_text}
                 onChange={(text) => updateText(text)}
+                onImagePaste={(files) => void imageUploaderRef.current?.uploadFiles(files)}
                 onKeyDown={(e) => {
                   if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
                     if (e.shiftKey && settings.keyboardShortcuts.redo) {
@@ -616,7 +618,7 @@ export default function BlogEditorPage() {
           </div>
           
           <div>
-            <ImageUploader onImageInsert={insertImage} />
+            <ImageUploader ref={imageUploaderRef} onImageInsert={insertImage} />
           </div>
         </div>
         

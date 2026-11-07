@@ -1,7 +1,7 @@
 'use client';
 
 import { type TagData } from '@/lib/api';
-
+export const dynamic = 'force-dynamic';
 interface Props {
   tags: TagData[];
 }

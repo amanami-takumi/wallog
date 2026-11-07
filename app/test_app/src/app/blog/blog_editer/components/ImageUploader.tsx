@@ -1,9 +1,20 @@
 'use client';
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useImperativeHandle } from 'react';
 import styles from '../BlogEditor.module.css';
 
 interface ImageUploaderProps {
   onImageInsert: (fileId: string) => void;
+}
+
+export interface ImageUploaderHandle {
+  uploadFiles: (files: File[]) => Promise<void>;
+}
+
+interface UploadedImage {
+  file_id: string;
+  url: string;
+  name: string;
+  created_at: string;
 }
 
 /**
@@ -11,18 +22,14 @@ interface ImageUploaderProps {
  * 
  * 画像のアップロードとギャラリー表示を提供します
  */
-const ImageUploader: React.FC<ImageUploaderProps> = ({ onImageInsert }) => {
+const ImageUploader = React.forwardRef<ImageUploaderHandle, ImageUploaderProps>(({ onImageInsert }, ref) => {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadedImages, setUploadedImages] = useState<Array<{
-    file_id: string;
-    url: string;
-    name: string;
-    created_at: string;
-  }>>([]);
+  const [uploadedImages, setUploadedImages] = useState<UploadedImage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isGalleryLoading, setIsGalleryLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadInProgressRef = useRef(false);
 
   /**
    * 画像ファイル選択ハンドラ
@@ -31,18 +38,41 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({ onImageInsert }) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
     
-    uploadFiles(files);
+    void uploadFiles(Array.from(files));
   };
 
   /**
    * ドラッグ&ドロップハンドラ
    */
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      uploadFiles(e.dataTransfer.files);
+
+    const files = getImageFiles(e.dataTransfer);
+    if (files.length > 0) {
+      await uploadFiles(files);
+      return;
+    }
+
+    // 別のブラウザウィンドウからのドラッグでは、画像ではなくURLだけが
+    // DataTransferに格納されることがある。
+    const imageUrl = getDroppedImageUrl(e.dataTransfer);
+    if (imageUrl) {
+      try {
+        const response = await fetch(imageUrl);
+        if (!response.ok) throw new Error('ドラッグされた画像を取得できませんでした');
+
+        const blob = await response.blob();
+        if (!blob.type.startsWith('image/')) {
+          throw new Error('ドラッグされたデータは画像ではありません');
+        }
+
+        const fileName = getFileNameFromUrl(imageUrl, blob.type);
+        await uploadFiles([new File([blob], fileName, { type: blob.type })]);
+      } catch (error) {
+        console.error('ドラッグ画像の取得エラー:', error);
+        setError((error as Error).message || 'ドラッグされた画像を取得できませんでした');
+      }
     }
   };
 
@@ -57,51 +87,72 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({ onImageInsert }) => {
   /**
    * ファイルアップロード処理
    */
-  const uploadFiles = async (files: FileList) => {
+  const uploadFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    if (uploadInProgressRef.current) {
+      setError('別の画像をアップロード中です');
+      return;
+    }
+
+    const imageFiles = files.filter(isImageFile);
+    if (imageFiles.length === 0) {
+      setError('画像ファイルを選択してください');
+      return;
+    }
+
+    const oversizedFile = imageFiles.find(file => file.size > 5 * 1024 * 1024);
+    if (oversizedFile) {
+      setError(`「${oversizedFile.name}」は5MBを超えています`);
+      return;
+    }
+
+    uploadInProgressRef.current = true;
     setIsUploading(true);
     setUploadProgress(0);
     setError(null);
-    
-    // FormDataの作成
-    const formData = new FormData();
-    
-    // 複数ファイルをFormDataに追加
-    for (let i = 0; i < files.length; i++) {
-      formData.append('files', files[i]);
-    }
-    
+
     try {
-      // APIエンドポイントへのアップロード
-      const response = await fetch('/api/drive/file_create', {
-        method: 'POST',
-        body: formData,
-        // アップロードの進捗をモニタリングする場合はここにXMLHttpRequestを使用
-      });
-      
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'アップロードに失敗しました');
+      const uploadedFiles: UploadedImage[] = [];
+
+      // file_create APIは単一ファイルを受け付けるため、複数選択時も1件ずつ送信する
+      for (let i = 0; i < imageFiles.length; i++) {
+        const file = imageFiles[i];
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const response = await fetch('/api/drive/file_create', {
+          method: 'POST',
+          body: formData,
+        });
+
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error || result.message || 'アップロードに失敗しました');
+        }
+        if (!result.file_id) {
+          throw new Error('アップロード結果にファイルIDがありません');
+        }
+
+        uploadedFiles.push({
+          file_id: result.file_id,
+          url: `/api/drive/file/${result.file_id}`,
+          name: file.name,
+          created_at: new Date().toISOString(),
+        });
+        setUploadProgress(Math.round(((i + 1) / imageFiles.length) * 100));
       }
-      
-      const result = await response.json();
-      
+
       // アップロードされた画像をリストに追加
       setUploadedImages(prev => [
-        ...result.files.map((file: any) => ({
-          file_id: file.file_id,
-          url: file.url,
-          name: file.originalName,
-          created_at: new Date().toISOString(),
-        })),
+        ...uploadedFiles,
         ...prev,
       ]);
-      
     } catch (error) {
       console.error('画像アップロードエラー:', error);
       setError((error as Error).message || '画像のアップロードに失敗しました');
     } finally {
+      uploadInProgressRef.current = false;
       setIsUploading(false);
-      setUploadProgress(100);
       
       // ファイル入力をリセット
       if (fileInputRef.current) {
@@ -114,6 +165,8 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({ onImageInsert }) => {
       }, 3000);
     }
   };
+
+  useImperativeHandle(ref, () => ({ uploadFiles }));
   
   /**
    * 画像をエディターに挿入する
@@ -200,6 +253,9 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({ onImageInsert }) => {
               <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
                 対応フォーマット: JPG, PNG, GIF, WebP (最大 5MB)
               </p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                本文入力欄への画像の貼り付けにも対応しています
+              </p>
             </div>
           )}
         </label>
@@ -257,6 +313,58 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({ onImageInsert }) => {
       </div>
     </div>
   );
-};
+});
+
+ImageUploader.displayName = 'ImageUploader';
+
+function getImageFiles(dataTransfer: DataTransfer): File[] {
+  const itemFiles = Array.from(dataTransfer.items || [])
+    .filter(item => item.kind === 'file')
+    .map(item => item.getAsFile())
+    .filter((file): file is File => file !== null && isImageFile(file));
+
+  if (itemFiles.length > 0) return itemFiles;
+
+  return Array.from(dataTransfer.files || []).filter(isImageFile);
+}
+
+function getDroppedImageUrl(dataTransfer: DataTransfer): string | null {
+  const html = dataTransfer.getData('text/html');
+  if (html) {
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    const src = document.querySelector('img')?.getAttribute('src');
+    if (src) {
+      try {
+        return new URL(src, window.location.href).href;
+      } catch {
+        return src;
+      }
+    }
+  }
+
+  const uriList = dataTransfer.getData('text/uri-list')
+    .split('\n')
+    .map(value => value.trim())
+    .find(value => value && !value.startsWith('#'));
+  if (uriList) return uriList;
+  return null;
+}
+
+function isImageFile(file: File): boolean {
+  return file.type.startsWith('image/') || /\.(?:jpe?g|png|gif|webp)$/i.test(file.name);
+}
+
+function getFileNameFromUrl(url: string, mimeType: string): string {
+  try {
+    const pathName = new URL(url).pathname;
+    const name = decodeURIComponent(pathName.split('/').pop() || '');
+    if (name) return name;
+  } catch {
+    // URLとして解析できない場合は、MIMEタイプから名前を生成する。
+  }
+
+  const extension = mimeType.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+  return `dropped-image.${extension}`;
+}
 
 export default ImageUploader;

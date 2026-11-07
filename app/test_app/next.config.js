@@ -1,9 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  turbopack: {},
   images: {
     domains: [process.env.NEXT_PUBLIC_SITE_DOMAIN?.replace(/^https?:\/\//, '')].filter(Boolean),
   },
-  
   // チャンクの読み込みに関する設定を追加
   webpack: (config, { isServer }) => {
     config.optimization.splitChunks = {

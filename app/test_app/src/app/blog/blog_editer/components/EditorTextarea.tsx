@@ -6,6 +6,7 @@ interface EditorTextareaProps {
   content: string;
   onChange: (text: string) => void;
   onKeyDown?: (e: React.KeyboardEvent) => void;
+  onImagePaste?: (files: File[]) => void;
 }
 
 /**
@@ -13,7 +14,7 @@ interface EditorTextareaProps {
  * 
  * マークダウン編集用の特化したテキストエリア
  */
-const EditorTextarea: React.FC<EditorTextareaProps> = ({ content, onChange, onKeyDown }) => {
+const EditorTextarea: React.FC<EditorTextareaProps> = ({ content, onChange, onKeyDown, onImagePaste }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [lineCount, setLineCount] = useState(1);
   
@@ -25,6 +26,19 @@ const EditorTextarea: React.FC<EditorTextareaProps> = ({ content, onChange, onKe
     // 行数を更新
     const lines = newText.split('\n').length;
     setLineCount(lines);
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const imageFiles = Array.from(e.clipboardData.items)
+      .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+      .map(item => item.getAsFile())
+      .filter((file): file is File => file !== null);
+
+    if (imageFiles.length === 0 || !onImagePaste) return;
+
+    // 画像のバイナリ表現が本文へ入るのを防ぎ、文字の貼り付けは維持する。
+    e.preventDefault();
+    onImagePaste(imageFiles);
   };
   
   // 特殊キー操作の処理
@@ -142,6 +156,7 @@ const EditorTextarea: React.FC<EditorTextareaProps> = ({ content, onChange, onKe
         value={content}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
         className={`${styles.editor} w-full min-h-[300px] px-4 py-3 text-base border border-gray-300 dark:border-gray-600 rounded-md resize-y bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 font-mono leading-normal focus:ring-2 focus:ring-blue-500 focus:border-transparent`}
         placeholder="マークダウン記法でブログコンテンツを作成できます"
         spellCheck={false}
