@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import { notFound } from 'next';
 
 const publicSiteUrl = (process.env.NEXT_PUBLIC_SITE_DOMAIN || 'https://wallog.seitendan.com')
   .replace(/\/+$/, '');
@@ -11,7 +12,14 @@ async function getBlogData(blog_id: string) {
   const response = await fetch(`${apiBaseUrl}/api/blog/blog_read/${encodeURIComponent(blog_id)}`, {
     cache: 'no-store', // 常に最新のデータを取得
   });
-  
+
+  // 存在しない blog_id（旧 permalink / sitemap からの流入を含む）は
+  // エラーとして投げるのではなく 404 として扱う。クローラーに正しい 404 を
+  // 返し、ログのエラーノイズを防ぐ。
+  if (response.status === 404) {
+    notFound();
+  }
+
   if (!response.ok) {
     throw new Error('Failed to fetch blog data');
   }
