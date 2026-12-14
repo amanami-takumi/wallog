@@ -1,5 +1,5 @@
 'use client';
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useLayoutEffect } from 'react';
 import styles from '../BlogEditor.module.css';
 
 interface EditorTextareaProps {
@@ -140,11 +140,35 @@ const EditorTextarea: React.FC<EditorTextareaProps> = ({ content, onChange, onKe
     }
   };
   
-  // 自動リサイズ
-  useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.max(300, textareaRef.current.scrollHeight)}px`;
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    const container = textarea?.parentElement;
+    if (!textarea || !container) return;
+
+    // 入力中の欄を一時的に縮めるとスクロール位置が変わるため、別の要素で測る。
+    const measurement = textarea.cloneNode(false) as HTMLTextAreaElement;
+    measurement.removeAttribute('name');
+    measurement.setAttribute('aria-hidden', 'true');
+    measurement.tabIndex = -1;
+    measurement.value = textarea.value;
+    Object.assign(measurement.style, {
+      position: 'absolute',
+      top: '0',
+      left: '0',
+      visibility: 'hidden',
+      overflow: 'hidden',
+      width: getComputedStyle(textarea).width,
+      height: '0',
+      minHeight: '0',
+    });
+
+    container.appendChild(measurement);
+    const borderHeight = measurement.offsetHeight - measurement.clientHeight;
+    const height = `${measurement.scrollHeight + borderHeight}px`;
+    measurement.remove();
+
+    if (textarea.style.height !== height) {
+      textarea.style.height = height;
     }
   }, [content]);
 
