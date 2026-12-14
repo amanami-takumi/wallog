@@ -106,7 +106,7 @@ export async function generateAndSaveSitemap() {
       blogs.forEach(blog => {
         const lastMod = blog.blog_updateat ? new Date(blog.blog_updateat).toISOString() : currentDate;
         sitemap.ele('url')
-          .ele('loc').txt(`${baseUrl}/blog/bl_${blog.blog_id}`).up()
+          .ele('loc').txt(`${baseUrl}/blog/${blog.blog_id}`).up()
           .ele('lastmod').txt(lastMod).up()
           .ele('changefreq').txt('monthly').up()
           .ele('priority').txt('0.6').up();

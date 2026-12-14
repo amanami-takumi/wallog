@@ -117,8 +117,8 @@ async function generateAndSaveBlogFeed() {
     blogs.forEach(blog => {
       const item = feed.ele('item');
       item.ele('title').txt(blog.blog_title || 'No Title');
-      item.ele('link').txt(`${baseUrl}/blog/bl_${blog.blog_id}`);
-      item.ele('guid').txt(`${baseUrl}/blog/bl_${blog.blog_id}`);
+      item.ele('link').txt(`${baseUrl}/blog/${blog.blog_id}`);
+      item.ele('guid').txt(`${baseUrl}/blog/${blog.blog_id}`);
       
       const pubDate = blog.blog_createat ? new Date(blog.blog_createat).toUTCString() : new Date().toUTCString();
       item.ele('pubDate').txt(pubDate);

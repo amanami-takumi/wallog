@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import DynamicClientWrapper from './DynamicClientWrapper';
-import { Inter } from 'next/font/google';
 import { Suspense } from 'react';
 import Loading from './Loading';
 // ThemeProviderをインポート (必要に応じて実際のパスに調整してください)
@@ -42,12 +41,6 @@ const geistMono = localFont({
   weight: "100 900",
   display: 'swap', // フォント読み込みの最適化
   preload: true
-});
-
-const inter = Inter({
-  subsets: ['latin'],
-  display: 'swap',
-  preload: true,
 });
 
 export default function RootLayout({

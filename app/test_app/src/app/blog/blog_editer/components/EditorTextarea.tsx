@@ -1,11 +1,12 @@
 'use client';
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useLayoutEffect } from 'react';
 import styles from '../BlogEditor.module.css';
 
 interface EditorTextareaProps {
   content: string;
   onChange: (text: string) => void;
   onKeyDown?: (e: React.KeyboardEvent) => void;
+  onImagePaste?: (files: File[]) => void;
 }
 
 /**
@@ -13,7 +14,7 @@ interface EditorTextareaProps {
  * 
  * マークダウン編集用の特化したテキストエリア
  */
-const EditorTextarea: React.FC<EditorTextareaProps> = ({ content, onChange, onKeyDown }) => {
+const EditorTextarea: React.FC<EditorTextareaProps> = ({ content, onChange, onKeyDown, onImagePaste }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [lineCount, setLineCount] = useState(1);
   
@@ -25,6 +26,19 @@ const EditorTextarea: React.FC<EditorTextareaProps> = ({ content, onChange, onKe
     // 行数を更新
     const lines = newText.split('\n').length;
     setLineCount(lines);
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const imageFiles = Array.from(e.clipboardData.items)
+      .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+      .map(item => item.getAsFile())
+      .filter((file): file is File => file !== null);
+
+    if (imageFiles.length === 0 || !onImagePaste) return;
+
+    // 画像のバイナリ表現が本文へ入るのを防ぎ、文字の貼り付けは維持する。
+    e.preventDefault();
+    onImagePaste(imageFiles);
   };
   
   // 特殊キー操作の処理
@@ -126,11 +140,35 @@ const EditorTextarea: React.FC<EditorTextareaProps> = ({ content, onChange, onKe
     }
   };
   
-  // 自動リサイズ
-  useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.max(300, textareaRef.current.scrollHeight)}px`;
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    const container = textarea?.parentElement;
+    if (!textarea || !container) return;
+
+    // 入力中の欄を一時的に縮めるとスクロール位置が変わるため、別の要素で測る。
+    const measurement = textarea.cloneNode(false) as HTMLTextAreaElement;
+    measurement.removeAttribute('name');
+    measurement.setAttribute('aria-hidden', 'true');
+    measurement.tabIndex = -1;
+    measurement.value = textarea.value;
+    Object.assign(measurement.style, {
+      position: 'absolute',
+      top: '0',
+      left: '0',
+      visibility: 'hidden',
+      overflow: 'hidden',
+      width: getComputedStyle(textarea).width,
+      height: '0',
+      minHeight: '0',
+    });
+
+    container.appendChild(measurement);
+    const borderHeight = measurement.offsetHeight - measurement.clientHeight;
+    const height = `${measurement.scrollHeight + borderHeight}px`;
+    measurement.remove();
+
+    if (textarea.style.height !== height) {
+      textarea.style.height = height;
     }
   }, [content]);
 
@@ -142,6 +180,7 @@ const EditorTextarea: React.FC<EditorTextareaProps> = ({ content, onChange, onKe
         value={content}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
         className={`${styles.editor} w-full min-h-[300px] px-4 py-3 text-base border border-gray-300 dark:border-gray-600 rounded-md resize-y bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 font-mono leading-normal focus:ring-2 focus:ring-blue-500 focus:border-transparent`}
         placeholder="マークダウン記法でブログコンテンツを作成できます"
         spellCheck={false}

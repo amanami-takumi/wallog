@@ -264,7 +264,13 @@ function convertExifDateTimeToTimestamp(exifDateTime) {
 const fileCreateHandler = (req, res, user_name) => {
   upload.single('file')(req, res, async function (err) {
     if (err) {
-      return res.status(500).json({ error: err.message });
+      console.error('File upload parsing failed:', {
+        code: err.code,
+        field: err.field,
+        message: err.message
+      });
+      const status = err instanceof multer.MulterError ? 400 : 500;
+      return res.status(status).json({ error: err.message });
     }
     if (!req.file) {
       return res.status(400).json({ error: 'No file uploaded' });
